@@ -1,0 +1,8 @@
+{"master":[["BSAI","CW","BSAI-TA-01-PAC10AP100","COOLING WATER PUMP A #1",""],["BSAI","CW","BSAI-TA-02-PAC10AP100","COOLING WATER PUMP A #2",""]],
+ "riwayat":[["BSAI-TA-01-PAC10AP100","2","10-11-2026",[
+ {"failure_mode":"Bearing aus","failure_defense_task":"Ukur vibrasi dan temperatur bearing","fdt_type":"PDM","frequency":"Bulanan","pic":"Har Mekanik","man_hour":"2 x 1 jam","job_instruction":"A. Safety Induction 1. APD B. Prasyarat 1. Permit C. Langkah Pekerjaan 1. Ukur vibrasi bearing 2. Catat temperatur 3. Bandingkan dengan standar","pmt":"Running test"},
+ {"failure_mode":"Seal bocor","failure_defense_task":"Inspeksi kebocoran seal","fdt_type":"PM","frequency":"3 Bulanan","pic":"Har Mekanik","man_hour":"30 menit"},
+ {"failure_mode":"Motor overheat","failure_defense_task":"Cek tahanan isolasi motor","fdt_type":"PM","frequency":"6 Bulanan","pic":"Har Listrik","man_hour":"2x1,5"},
+ {"failure_mode":"Kotor","failure_defense_task":"Bersihkan","fdt_type":"FLM","frequency":"Harian","pic":"Operator"}]],
+ ["BSAI-TA-02-PAC10AP100","1","11-11-2026",[
+ {"failure_mode":"Seal bocor","failure_defense_task":"Inspeksi kebocoran seal","fdt_type":"PM","frequency":"3 Bulanan","pic":"Har Mekanik","man_hour":"30 menit"}]]]}
