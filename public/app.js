@@ -289,7 +289,7 @@ function barisGrup(g, ncol) {
         h += sel(r, 'craft', l.craft, bl && bl.craft, ed ? pilihan(r, 'craft', daftarCraft(), l.craft) : esc(l.craft));
         h += sel(r, 'durasi', angka(l.laborhrs), bl && angka(bl.laborhrs), ed ? inp(r, 'durasi', angka(l.laborhrs), 60) : angka(l.laborhrs));
         h += sel(r, 'skilllevel', l.skilllevel, bl && bl.skilllevel, ed ? pilihan(r, 'skilllevel', daftarSkill(l.craft), l.skilllevel) : esc(l.skilllevel));
-        h += sel(r, 'quantity', l.quantity, bl && bl.quantity, ed ? '<input type="number" min="2" data-id="' + r.id + '" data-k="quantity" value="' + esc(l.quantity) + '" style="width:60px" onchange="simpanSel(this)">' : esc(l.quantity));
+        h += sel(r, 'quantity', l.quantity, bl && bl.quantity, ed ? '<input type="number" min="1" data-id="' + r.id + '" data-k="quantity" value="' + esc(l.quantity) + '" style="width:60px" onchange="simpanSel(this)">' : esc(l.quantity));
       }
       out.push(h + '</tr>');
       pertama = false;
@@ -301,7 +301,7 @@ function barisGrup(g, ncol) {
 function cariRev(id) { for (var i = 0; i < DB.jp.length; i++) if (DB.jp[i].id === id) return i; return -1; }
 function simpanSel(el) {
   var id = el.dataset.id, k = el.dataset.k, v = el.value, p = {};
-  if (k === 'quantity' && !(parseInt(v, 10) >= 2)) { toast('QUANTITY labor minimal 2 orang.', true); var r0 = DB.jp[cariRev(id)]; el.value = labor1(r0).quantity || 2; return; }
+  if (k === 'quantity' && !(parseInt(v, 10) >= 1)) { toast('QUANTITY labor minimal 1 orang.', true); var r0 = DB.jp[cariRev(id)]; el.value = labor1(r0).quantity || 1; return; }
   p[k] = v;
   panggil('simpan', { id: id, p: p }, true).then(function (rev) {
     var i = cariRev(id); if (i >= 0) DB.jp[i] = rev;
@@ -428,7 +428,7 @@ function revisiDariFmea(jp) {
   if (!confirm('Buat DRAFT revisi ' + jp + ' dengan durasi, jumlah orang, dan langkah kerja dari FDT terbaru?\nSemua tetap bisa diedit sebelum dijadikan ACTIVE.')) return;
   var isi = { longdesc: L.langkahDariFdt(k, REF.TEMPLATE) };
   if (mh.jam) isi.durasi = String(mh.jam);
-  if (mh.qty) isi.quantity = String(Math.max(2, mh.qty));
+  if (mh.qty) isi.quantity = String(mh.qty);
   panggil('edit', { jpnum: jp }).then(function (r) { return panggil('simpan', { id: r.id, p: isi }); })
     .then(function () { return panggil('dasar_cek', { list: G[jp].dasar.filter(function (x) { return x.cek === 'BERUBAH'; }).map(potretDari) }); })
     .then(function () { toast('DRAFT revisi dibuat dari FDT terbaru. Periksa lalu Jadikan ACTIVE.'); F.status = 'AD'; F.dasar = ''; F.q = jp; F.hal = 0; return muat().then(function () { lihatGrup(jp); }); }).catch(gagal);
@@ -539,7 +539,7 @@ function isiUsulan() {
   return {
     description: ('PM PLT' + WZ.jenis.charAt(1) + ' ' + (bd.label || '') + ' ' + (kataSama(desAset) || it.fdt) + ' - ' + hari + 'D').replace(/\s+/g, ' '),
     persongroup: pgUmum(), durasi: mh.jam ? String(mh.jam) : '', task_desc: it.fdt, ownergroup: bd.owner || '',
-    longdesc: L.langkahDariFdt(it, REF.TEMPLATE), craft: bd.craft || '', skilllevel: 'JUNIOR', quantity: String(Math.max(2, mh.qty || 2))
+    longdesc: L.langkahDariFdt(it, REF.TEMPLATE), craft: bd.craft || '', skilllevel: 'JUNIOR', quantity: String(mh.qty || 2)
   };
 }
 function wzHtml() {
@@ -566,7 +566,7 @@ function wzHtml() {
     h += '<div class="jpbesar mb">' + esc(n.jp) + '</div><p class="kecil mb">Isian diambil dari FDT ' + esc(WZ.pilih[Object.keys(WZ.pilih)[0]].fdt) + ' — semua tetap bisa diubah.</p>' +
       '<div class="g2">' + f('description', 'DESCRIPTION (Job Plan)', ti('description')) + f('task_desc', 'JOBTASK.DESCRIPTION', ti('task_desc')) + '</div>' +
       '<div class="g4 mt">' + f('durasi', 'Durasi (jam) — JPDURATION = TASKDURATION = LABORHRS', ti('durasi')) +
-      f('quantity', 'QUANTITY (min 2)', '<input type="number" min="2" value="' + esc(I.quantity) + '" oninput="WZ.isi.quantity=this.value">') +
+      f('quantity', 'QUANTITY (orang)', '<input type="number" min="1" value="' + esc(I.quantity) + '" oninput="WZ.isi.quantity=this.value">') +
       f('persongroup', 'PERSONGROUP', '<select onchange="WZ.isi.persongroup=this.value">' + opsi(daftarPg(), I.persongroup) + '</select>') +
       f('ownergroup', 'OWNERGROUP', '<select onchange="WZ.isi.ownergroup=this.value">' + opsi(daftarOwner(), I.ownergroup) + '</select>') + '</div>' +
       '<div class="g4 mt">' + f('craft', 'CRAFT', '<select onchange="WZ.isi.craft=this.value;tampil()">' + opsi(daftarCraft(), I.craft) + '</select>') +
@@ -578,7 +578,7 @@ function wzHtml() {
 }
 function wzSimpan() {
   var n = wzNomor(), I = WZ.isi, u = REF.UNIT.filter(function (x) { return x.site === WZ.site && x.jenis === WZ.jenis; })[0] || {};
-  if (!(parseInt(I.quantity, 10) >= 2)) { toast('QUANTITY minimal 2 orang.', true); return; }
+  if (!(parseInt(I.quantity, 10) >= 1)) { toast('QUANTITY minimal 1 orang.', true); return; }
   if (!(parseFloat(String(I.durasi).replace(',', '.')) > 0)) { toast('Durasi harus diisi (jam).', true); return; }
   var p = Object.assign({ jpnum: n.jp, district: u.district || WZ.site }, I, { dasar: Object.keys(WZ.pilih).map(function (k) { return WZ.pilih[k]; }) });
   panggil('jp_baru', { p: p }).then(function () {
