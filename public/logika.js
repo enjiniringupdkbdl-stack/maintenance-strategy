@@ -110,23 +110,54 @@
     return String(teks || '').replace(/\r/g, '').replace(/\s+(?=[A-H]\.\s+[A-Z])/g, '\n').replace(/\s+(?=\d{1,2}\.\s)/g, '\n')
       .split('\n').map(L.bersih).filter(String);
   };
-  /** LONGDESCRIPTION usulan dari FDT: A/B/D dari template, C dari job instruction FDT */
-  L.langkahDariFdt = function (it, template) {
+  /** langkah kerja (bagian C) dari job instruction satu FDT */
+  L.langkahJi = function (it) {
+    var ji = String(it.ji || ''), idx = ji.search(/C\.\s*Langkah/i);
+    if (idx >= 0) return L.pecahLangkah(ji.slice(idx).replace(/^C\.\s*Langkah\s*(?:Pekerjaan|Kerja)?\s*:?/i, '').split(/\s(?=[D-H]\.\s+[A-Z])/)[0]);
+    return ji ? L.pecahLangkah(ji) : [it.fdt];
+  };
+  /** kelompokkan FDT terpilih per nama FDT (FDT sama di beberapa aset = satu kelompok) */
+  L.kelompokFdt = function (items) {
+    var g = [], idx = {};
+    (Array.isArray(items) ? items : [items]).forEach(function (it) {
+      if (!it) return;
+      var k = L.normFp(it.fdt);
+      if (idx[k] === undefined) { idx[k] = g.length; g.push({ fdt: it.fdt, items: [] }); }
+      g[idx[k]].items.push(it);
+    });
+    return g;
+  };
+  /** LONGDESCRIPTION usulan: A/B/D dari template, C dari job instruction tiap FDT (satu atau beberapa FDT) */
+  L.langkahDariFdt = function (items, template) {
     template = template || {};
-    var ji = String(it.ji || ''), idx = ji.search(/C\.\s*Langkah/i), langkah;
-    if (idx >= 0) {
-      var bagian = ji.slice(idx).replace(/^C\.\s*Langkah\s*(?:Pekerjaan|Kerja)?\s*:?/i, '').split(/\s(?=[D-H]\.\s+[A-Z])/)[0];
-      langkah = L.pecahLangkah(bagian);
-    } else langkah = ji ? L.pecahLangkah(ji) : [it.fdt];
-    var post = [];
-    if (it.pmt) post.push(L.bersih(it.pmt));
-    post = post.concat(String(template['D. Post Maintenance'] || '').split('\n'));
+    var g = L.kelompokFdt(items), post = [], c = [];
     function nomori(l) {
       return (Array.isArray(l) ? l : String(l || '').split('\n')).map(L.bersih).filter(String)
         .map(function (s, i) { return (i + 1) + '. ' + s.replace(/^\d{1,2}\.\s*/, ''); }).join('\n');
     }
+    g.forEach(function (x, i) {
+      var it = x.items[0];
+      if (g.length === 1) c.push(nomori(L.langkahJi(it)));
+      else {
+        var aset = x.items.map(function (y) { return y.asset; }).filter(String);
+        c.push((i ? '\n' : '') + 'C.' + (i + 1) + ' ' + L.bersih(x.fdt) + (aset.length ? ' (' + aset.join(', ') + ')' : '') + ':');
+        c.push(nomori(L.langkahJi(it)));
+      }
+      x.items.forEach(function (y) { var p = L.bersih(y.pmt); if (p && post.indexOf(p) < 0) post.push(p); });
+    });
+    post = post.concat(String(template['D. Post Maintenance'] || '').split('\n'));
     return ['A. Safety Induction:', nomori(template['A. Safety Induction']), '', 'B. Prasyarat:', nomori(template['B. Prasyarat']), '',
-            'C. Langkah Pekerjaan:', nomori(langkah), '', 'D. Post Maintenance:', nomori(post)].join('\n');
+            'C. Langkah Pekerjaan:', c.join('\n'), '', 'D. Post Maintenance:', nomori(post)].join('\n');
+  };
+  /** durasi & jumlah orang usulan: jam dijumlah per FDT berbeda, orang = terbanyak */
+  L.usulanDurasi = function (items) {
+    var jam = 0, adaJam = false, qty = null;
+    L.kelompokFdt(items).forEach(function (x) {
+      var m = L.manHour(x.items[0].mh);
+      if (m.jam) { jam += m.jam; adaJam = true; }
+      if (m.qty && (qty === null || m.qty > qty)) qty = m.qty;
+    });
+    return { jam: adaJam ? Math.round(jam * 100) / 100 : null, qty: qty };
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = L; else root.LOGIKA = L;

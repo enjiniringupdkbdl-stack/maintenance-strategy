@@ -161,6 +161,10 @@ function unduhDash() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Waktu', 'Oleh', 'Aksi', 'JP', 'Keterangan']].concat(DB.log.map(function (l) { return [tgl(l.waktu), l.oleh, l.aksi, l.jpnum, l.ket]; }))), 'Aktivitas');
   XLSX.writeFile(wb, 'Dashboard_MS_' + stamp() + '.xlsx');
 }
+function linkFmea(asset, isi) {
+  if (!CFG || !CFG.fmeaUrl || !asset) return isi;
+  return '<a href="' + esc(CFG.fmeaUrl + '?asset=' + encodeURIComponent(asset)) + '" target="_blank" rel="noopener" title="Buka Form Worksheet FMEA aset ini di aplikasi FMEA" style="color:inherit">' + isi + ' ↗</a>';
+}
 function uniq(a) { var o = []; a.forEach(function (x) { if (x && o.indexOf(x) < 0) o.push(x); }); return o; }
 function stamp() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()); }
 
@@ -390,7 +394,7 @@ function panelHtml(g) {
   if (!g.dasar.length) h += '<div class="warn mb">JP ini belum punya dasar. ' + (g.p ? 'Tautkan ke FDT FMEA di unit ' + g.p.site + '-' + g.p.jenis + ' sistem ' + g.p.sistem + '.' : 'Format JPNUM tidak dikenali; gunakan pencarian aset.') + '</div>';
   else h += '<table class="t mb"><tr><th>Sumber</th><th>Aset</th><th>Failure mode</th><th>FDT</th><th>Tipe</th><th>Frekuensi</th><th>Man hour</th><th>PIC</th><th>Kondisi</th></tr>' + g.dasar.map(function (d) {
     var k = { OK: '<span class="badge g">sesuai FMEA</span>', BERUBAH: '<span class="badge o">berubah: ' + esc((d.beda || []).join(', ')) + '</span>', HILANG: '<span class="badge r">FDT hilang dari FMEA</span>', NONFMEA: '<span class="badge pu">non-FMEA</span>', TIDAK_TERBACA: '<span class="badge gr">FMEA tidak terbaca</span>' }[d.cek] || '';
-    return d.sumber === 'FMEA' ? '<tr><td>FMEA</td><td class="mono">' + esc(d.assetnum) + '</td><td>' + esc(d.failure_mode) + '</td><td>' + esc(d.fdt) + '</td><td>' + esc(d.fdt_type) + '</td><td>' + esc(d.frequency) + '</td><td>' + esc(d.man_hour) + '</td><td>' + esc(d.pic) + '</td><td>' + k + '</td></tr>'
+    return d.sumber === 'FMEA' ? '<tr><td>FMEA</td><td class="mono">' + linkFmea(d.assetnum, esc(d.assetnum)) + '</td><td>' + esc(d.failure_mode) + '</td><td>' + esc(d.fdt) + '</td><td>' + esc(d.fdt_type) + '</td><td>' + esc(d.frequency) + '</td><td>' + esc(d.man_hour) + '</td><td>' + esc(d.pic) + '</td><td>' + k + '</td></tr>'
       : '<tr><td>' + esc(d.sumber) + '</td><td colspan="7">' + esc(d.alasan) + '</td><td>' + k + '</td></tr>';
   }).join('') + '</table>';
   var cek = g.dasar.filter(function (d) { return d.cek === 'BERUBAH' || d.cek === 'HILANG'; });
@@ -407,7 +411,7 @@ function cekHtml(g, cek) {
   cek.forEach(function (d) {
     if (d.cek === 'HILANG') { h += '<p class="mb"><b>' + esc(d.assetnum) + '</b> — FDT "' + esc(d.fdt) + '" tidak ada lagi di FMEA (dihapus atau namanya/failure mode-nya diubah).</p>'; return; }
     var k = d.kini || {};
-    h += '<p><b>' + esc(d.assetnum) + '</b> — ' + esc(d.fdt) + '</p><table class="t bandingan mb"><tr><th>Kolom</th><th>Saat ditautkan</th><th>FMEA sekarang</th></tr>' +
+    h += '<p><b>' + linkFmea(d.assetnum, esc(d.assetnum)) + '</b> — ' + esc(d.fdt) + '</p><table class="t bandingan mb"><tr><th>Kolom</th><th>Saat ditautkan</th><th>FMEA sekarang</th></tr>' +
       [['frequency', 'Frekuensi', d.frequency, k.freq], ['man hour', 'Man hour', d.man_hour, k.mh], ['tipe FDT', 'Tipe', d.fdt_type, k.type], ['PIC', 'PIC', d.pic, k.pic], ['job instruction', 'Job instruction', d.job_instruction, k.ji]]
         .filter(function (x) { return (d.beda || []).indexOf(x[0]) >= 0; })
         .map(function (x) { return '<tr><td>' + x[1] + '</td><td class="pre" style="white-space:pre-wrap">' + esc(x[2]) + '</td><td style="white-space:pre-wrap;background:#fff7ed">' + esc(x[3]) + '</td></tr>'; }).join('') + '</table>';
@@ -424,9 +428,12 @@ function sudahDicek(jp) {
   panggil('dasar_cek', { list: list }).then(function () { toast('Dasar ' + jp + ' diperbarui.'); muat(); }).catch(gagal);
 }
 function revisiDariFmea(jp) {
-  var d = G[jp].dasar.filter(function (x) { return x.cek === 'BERUBAH'; })[0], k = d.kini, mh = L.manHour(k.mh);
+  var items = G[jp].dasar.filter(function (x) { return x.sumber === 'FMEA' && x.cek !== 'HILANG'; }).map(function (x) {
+    var k = x.kini || {};
+    return { asset: x.assetnum, fdt: x.fdt, ji: x.kini ? k.ji : x.job_instruction, mh: x.kini ? k.mh : x.man_hour, pmt: k.pmt || '' };
+  }), mh = L.usulanDurasi(items);
   if (!confirm('Buat DRAFT revisi ' + jp + ' dengan durasi, jumlah orang, dan langkah kerja dari FDT terbaru?\nSemua tetap bisa diedit sebelum dijadikan ACTIVE.')) return;
-  var isi = { longdesc: L.langkahDariFdt(k, REF.TEMPLATE) };
+  var isi = { longdesc: L.langkahDariFdt(items, REF.TEMPLATE) };
   if (mh.jam) isi.durasi = String(mh.jam);
   if (mh.qty) isi.quantity = String(mh.qty);
   panggil('edit', { jpnum: jp }).then(function (r) { return panggil('simpan', { id: r.id, p: isi }); })
@@ -453,7 +460,7 @@ function daftarFdtHtml(aset, pilih, bidang, jenis, aksiKlik, hariJp) {
   var pic = bidang && REF.BIDANG[jenis + '|' + bidang] ? REF.BIDANG[jenis + '|' + bidang].pic.toUpperCase() : '', tt = TERTAUT(), h = '';
   aset.forEach(function (x) {
     var items = x.items.slice().sort(function (a, b) { return ((b.pic.toUpperCase() === pic) - (a.pic.toUpperCase() === pic)) || ((['PM', 'PDM'].indexOf(b.type) >= 0) - (['PM', 'PDM'].indexOf(a.type) >= 0)); });
-    h += '<div class="aset">' + esc(x.asset) + ' — ' + esc(x.desc) + ' <span class="kecil">FMEA rev ' + esc(x.rev) + '</span></div>';
+    h += '<div class="aset">' + linkFmea(x.asset, esc(x.asset) + ' — ' + esc(x.desc)) + ' <span class="kecil">FMEA rev ' + esc(x.rev) + '</span></div>';
     if (!items.length) h += '<p class="kecil">FMEA aset ini belum berisi FDT.</p>';
     items.forEach(function (i) {
       var on = !!pilih[i.fp], cocok = pic && i.pic.toUpperCase() === pic, hari = L.frekHari(i.freq), lain = (tt[i.fp] || []).filter(function (j) { return j !== (PANEL && PANEL.jpnum); });
@@ -467,10 +474,7 @@ function daftarFdtHtml(aset, pilih, bidang, jenis, aksiKlik, hariJp) {
   return h;
 }
 function itemDari(aset, asset, fp) { var x = aset.filter(function (a) { return a.asset === asset; })[0]; var i = x && x.items.filter(function (t) { return t.fp === fp; })[0]; return i ? { asset: asset, fp: fp, fm: i.fm, fdt: i.fdt, type: i.type, freq: i.freq, mh: i.mh, pic: i.pic, ji: i.ji, pmt: i.pmt, rev: x.rev } : null; }
-function cekSatuFdt(pilih) {
-  var n = uniq(Object.keys(pilih).map(function (k) { return L.normFp(pilih[k].fdt); }));
-  return n.length > 1 ? 'Satu JP = satu jenis pekerjaan. FDT yang dipilih berbeda (' + uniq(Object.keys(pilih).map(function (k) { return pilih[k].fdt; })).join(' / ') + '). Pilih FDT yang sama saja (boleh di beberapa aset).' : '';
-}
+function cekSatuFdt(pilih) { return ''; }  // 1 JP boleh beberapa FDT dari beberapa aset
 function klikTaut(asset, fp, on) {
   if (on) PANEL.pilih[fp] = itemDari(PANEL.aset, asset, fp); else delete PANEL.pilih[fp];
   tampil();
@@ -533,13 +537,14 @@ function kataSama(desc) {
   return w.filter(function (x) { return ds.every(function (d) { return (' ' + d + ' ').indexOf(' ' + x + ' ') >= 0; }); }).join(' ');
 }
 function isiUsulan() {
-  var it = WZ.pilih[Object.keys(WZ.pilih)[0]], bd = REF.BIDANG[WZ.jenis + '|' + WZ.bidang] || {}, hari = REF.INTERVAL[WZ.kode] || '';
+  var semua = Object.keys(WZ.pilih).map(function (k) { return WZ.pilih[k]; }), it = semua[0], bd = REF.BIDANG[WZ.jenis + '|' + WZ.bidang] || {}, hari = REF.INTERVAL[WZ.kode] || '';
+  var nama = L.kelompokFdt(semua).map(function (x) { return L.bersih(x.fdt); });
   var desAset = uniq(Object.keys(WZ.pilih).map(function (k) { var a = WZ.aset.filter(function (x) { return x.asset === WZ.pilih[k].asset; })[0]; return a ? a.desc : ''; }));
-  var mh = L.manHour(it.mh);
+  var mh = L.usulanDurasi(semua);
   return {
     description: ('PM PLT' + WZ.jenis.charAt(1) + ' ' + (bd.label || '') + ' ' + (kataSama(desAset) || it.fdt) + ' - ' + hari + 'D').replace(/\s+/g, ' '),
-    persongroup: pgUmum(), durasi: mh.jam ? String(mh.jam) : '', task_desc: it.fdt, ownergroup: bd.owner || '',
-    longdesc: L.langkahDariFdt(it, REF.TEMPLATE), craft: bd.craft || '', skilllevel: 'JUNIOR', quantity: String(mh.qty || 2)
+    persongroup: pgUmum(), durasi: mh.jam ? String(mh.jam) : '', task_desc: nama.join(' & ').slice(0, 100), ownergroup: bd.owner || '',
+    longdesc: L.langkahDariFdt(semua, REF.TEMPLATE), craft: bd.craft || '', skilllevel: 'JUNIOR', quantity: String(mh.qty || 2)
   };
 }
 function wzHtml() {
@@ -557,13 +562,13 @@ function wzHtml() {
     h += '<div class="row mt"><span class="grow"></span><button class="btn b1" onclick="wzLangkah(2)">Lanjut: pilih FDT ›</button></div>';
   } else if (WZ.langkah === 2) {
     var salah = cekSatuFdt(WZ.pilih);
-    h += '<div class="jpbesar mb">' + esc(n.jp) + '</div><p class="kecil mb">FDT dari FMEA aset unit ' + WZ.site + '-' + WZ.jenis + ' sistem ' + WZ.sistem + '. FDT bidang ' + WZ.bidang + ' di atas. Satu JP = satu FDT (boleh FDT yang sama di beberapa aset).</p>' +
+    h += '<div class="jpbesar mb">' + esc(n.jp) + '</div><p class="kecil mb">FDT dari FMEA aset unit ' + WZ.site + '-' + WZ.jenis + ' sistem ' + WZ.sistem + '. FDT bidang ' + WZ.bidang + ' di atas. Boleh pilih beberapa FDT dari beberapa aset; perhatikan tanda ⚠ bila frekuensi FDT berbeda dengan interval JP.</p>' +
       '<div style="max-height:440px;overflow:auto">' + daftarFdtHtml(WZ.aset, WZ.pilih, WZ.bidang, WZ.jenis, 'klikWz', REF.INTERVAL[WZ.kode]) + '</div>' +
       (salah ? '<div class="err mt">' + esc(salah) + '</div>' : '') +
       '<div class="row mt"><button class="btn b4" onclick="wzLangkah(1)">‹ Kembali</button><span class="grow"></span><b>' + Object.keys(WZ.pilih).length + ' FDT dipilih</b><button class="btn b1" ' + (salah ? 'disabled' : '') + ' onclick="wzLangkah(3)">Lanjut: isi JP ›</button></div>';
   } else {
     var I = WZ.isi, f = function (k, lbl, el) { return '<div><label>' + lbl + '</label>' + el + '</div>'; }, ti = function (k, w) { return '<input value="' + esc(I[k]) + '" oninput="WZ.isi.' + k + '=this.value">'; };
-    h += '<div class="jpbesar mb">' + esc(n.jp) + '</div><p class="kecil mb">Isian diambil dari FDT ' + esc(WZ.pilih[Object.keys(WZ.pilih)[0]].fdt) + ' — semua tetap bisa diubah.</p>' +
+    h += '<div class="jpbesar mb">' + esc(n.jp) + '</div><p class="kecil mb">Isian diambil dari ' + L.kelompokFdt(Object.keys(WZ.pilih).map(function (k) { return WZ.pilih[k]; })).length + ' FDT terpilih (durasi = jumlah man hour tiap FDT) — semua tetap bisa diubah.</p>' +
       '<div class="g2">' + f('description', 'DESCRIPTION (Job Plan)', ti('description')) + f('task_desc', 'JOBTASK.DESCRIPTION', ti('task_desc')) + '</div>' +
       '<div class="g4 mt">' + f('durasi', 'Durasi (jam) — JPDURATION = TASKDURATION = LABORHRS', ti('durasi')) +
       f('quantity', 'QUANTITY (orang)', '<input type="number" min="1" value="' + esc(I.quantity) + '" oninput="WZ.isi.quantity=this.value">') +
