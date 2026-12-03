@@ -161,9 +161,11 @@ function unduhDash() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Waktu', 'Oleh', 'Aksi', 'JP', 'Keterangan']].concat(DB.log.map(function (l) { return [tgl(l.waktu), l.oleh, l.aksi, l.jpnum, l.ket]; }))), 'Aktivitas');
   XLSX.writeFile(wb, 'Dashboard_MS_' + stamp() + '.xlsx');
 }
+var FMEA_URL_BAWAAN = 'https://script.google.com/macros/s/AKfycbxy82bhqFfxPdb3R3PzJ1TowTZTxWRY631-vHDIpXM1mzRq67ZOLVvW7mOO2S02c_JT/exec';
 function linkFmea(asset, isi) {
-  if (!CFG || !CFG.fmeaUrl || !asset) return isi;
-  return '<a href="' + esc(CFG.fmeaUrl + '?asset=' + encodeURIComponent(asset)) + '" target="_blank" rel="noopener" title="Buka Form Worksheet FMEA aset ini di aplikasi FMEA" style="color:inherit">' + isi + ' ↗</a>';
+  var url = (CFG && CFG.fmeaUrl) || FMEA_URL_BAWAAN;
+  if (!asset) return isi;
+  return '<a href="' + esc(url + '?asset=' + encodeURIComponent(asset)) + '" target="_blank" rel="noopener" title="Buka Form Worksheet FMEA aset ini di aplikasi FMEA" style="color:inherit">' + isi + ' ↗</a>';
 }
 function uniq(a) { var o = []; a.forEach(function (x) { if (x && o.indexOf(x) < 0) o.push(x); }); return o; }
 function stamp() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()); }
