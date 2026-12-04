@@ -25,7 +25,7 @@
   };
   /** Nomor JP: BSAI-TA-JP-PMM-PAC-52-05 (juga pola lama tanpa -JP-) */
   L.jp = function (j) {
-    var m = String(j || '').trim().toUpperCase().match(/^([A-Z]{4})-(T[ADG])-(?:JP-)?(PML|PMM|PMIC|PMS)-([A-Z]{3,4})-(\d{2,3})-(\d{2})$/);
+    var m = String(j || '').trim().toUpperCase().match(/^([A-Z]{4})-(T[A-Z])-(?:JP-)?(PML|PMM|PMIC|PMS)-([A-Z]{3,4})-(\d{2,3})-(\d{2})$/);
     return m ? { site: m[1], jenis: m[2], bidang: m[3], sistem: m[4], urut: m[5], kode: m[6] } : null;
   };
   /** Nomor urut berikutnya = urut terbesar di unit (site+jenis) + sistem yang sama, + 1 */

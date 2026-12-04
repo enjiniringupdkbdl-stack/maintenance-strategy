@@ -95,7 +95,21 @@ function labor1(r) { var t = task1(r); return (t.labors && t.labors[0]) || {}; }
 var TABS = [['dash', '📊 Dashboard'], ['jp', '📋 Job Plan'], ['task', '🧩 JP Task'], ['labor', '👷 JP Labor'], ['ekspor', '📤 Ekspor Loader'], ['ref', '📚 Referensi']];
 if (ADMIN) TABS.push(['impor', '🛠 Impor Data']);
 function pindah(t) { TAB = t; PANEL = PANEL && t !== 'dash' ? PANEL : null; tampil(); window.scrollTo(0, 0); }
+function simpanGulir() {
+  var o = { win: window.scrollY, el: {} };
+  ['gulirTabel', 'daftarFdt'].forEach(function (id) { var e = $(id); if (e) o.el[id] = e.scrollTop; });
+  return o;
+}
+function pulihGulir(o) {
+  Object.keys(o.el).forEach(function (id) { var e = $(id); if (e) e.scrollTop = o.el[id]; });
+  window.scrollTo(0, o.win);
+}
 function tampil() {
+  var gulir = simpanGulir();
+  tampilIsi();
+  pulihGulir(gulir);
+}
+function tampilIsi() {
   $('tabs').innerHTML = TABS.map(function (t) { return '<button class="' + (TAB === t[0] ? 'on' : '') + '" onclick="pindah(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('');
   var f = DB && DB.fmea;
   $('fmeaInfo').innerHTML = f && !f.ok ? '<div class="err mb"><b>Data FMEA tidak terbaca</b> — ' + esc(f.galat || '') + ' Tautan FDT dan JP baru belum bisa dipakai. Periksa GOOGLE_SERVICE_ACCOUNT_JSON / FMEA_SPREADSHEET_ID di Vercel, atau impor CSV FMEA lewat ?admin=1.</div>' : '';
@@ -222,7 +236,7 @@ function tJp() {
   $('isi').innerHTML = '<div class="card">' +
     '<div class="row mb"><h2 class="grow">' + judul + '</h2><span class="kecil">Edit hanya di baris DRAFT (kuning). Kolom abu-abu terkunci. Biru = berubah dari rev sebelumnya. JPDURATION = TASKDURATION = LABORHRS.</span></div>' +
     (WZ && TAB === 'jp' ? wzHtml() : '') + filterBar() +
-    '<div class="scroll"><table class="t"><thead><tr><th>Aksi</th><th>Dasar</th>' + kolom.map(function (k) { return '<th>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    '<div class="scroll" id="gulirTabel"><table class="t"><thead><tr><th>Aksi</th><th>Dasar</th>' + kolom.map(function (k) { return '<th>' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>' +
     (badan || '<tr><td colspan="' + ncol + '" class="kecil" style="padding:16px">Tidak ada JP yang cocok dengan filter.</td></tr>') + '</tbody></table></div>' +
     '<div class="hal"><span class="kecil">' + gs.length + ' JP · halaman ' + (F.hal + 1) + '/' + nHal + '</span>' +
     '<button class="btn b4 sm" ' + (F.hal ? '' : 'disabled') + ' onclick="F.hal--;tampil()">‹ Sebelumnya</button><button class="btn b4 sm" ' + (F.hal < nHal - 1 ? '' : 'disabled') + ' onclick="F.hal++;tampil()">Berikutnya ›</button></div></div>';
@@ -234,8 +248,9 @@ function badgeDasar(g) {
 }
 function aksiBaris(g, r) {
   var j = esc(g.jpnum), h = '';
-  if (r.status === 'DRAFT') h = '<button class="btn b2 sm" onclick="aktifkan(\'' + r.id + '\')" title="Jadikan ACTIVE">✅ Jadikan ACTIVE</button> <button class="btn b3 sm" onclick="hapusDraft(\'' + r.id + '\')" title="Hapus DRAFT">🗑</button>';
-  else if (r.status === 'ACTIVE') h = g.draft ? '<span class="kecil">ada DRAFT ↑</span>' : '<button class="btn b1 sm" onclick="edit(\'' + j + '\')">✏ Edit</button> <button class="btn b4 sm" onclick="nonaktif(\'' + j + '\')" title="Nonaktifkan (INACTIVE)">⛔</button>';
+  if (r.status === 'DRAFT') h = '<button class="btn b2 sm" onclick="aktifkan(\'' + r.id + '\')" title="Jadikan ACTIVE">✅ Jadikan ACTIVE</button> <button class="btn b3 sm" onclick="hapusDraft(\'' + r.id + '\')" title="Hapus DRAFT">🗑</button>' +
+    (r.basis_rev != null ? ' <button class="btn b4 sm" onclick="nonaktifDariDraft(\'' + r.id + '\')" title="JP tidak dipakai lagi: buang DRAFT ini dan ubah status JP menjadi INACTIVE">⛔ INACTIVE</button>' : '');
+  else if (r.status === 'ACTIVE') h = g.draft ? '<span class="kecil">ada DRAFT ↑</span>' : '<button class="btn b1 sm" onclick="edit(\'' + j + '\')">✏ Edit</button>';
   else if (r.status === 'INACTIVE') h = '<button class="btn b4 sm" onclick="aktifLagi(\'' + j + '\')">↩ Aktifkan lagi</button>';
   else h = '<span class="kecil">riwayat</span>';
   return h;
@@ -345,6 +360,12 @@ function hapusDraft(id) {
   if (!confirm('Hapus DRAFT ' + r.jpnum + ' rev ' + r.rev + '?' + (r.basis_rev != null ? '\nRev ACTIVE tetap seperti semula.' : '\nJP baru ini akan dibatalkan.'))) return;
   panggil('hapus_draft', { id: id }).then(function () { toast('DRAFT dihapus.'); if (PANEL && PANEL.jpnum === r.jpnum && r.basis_rev == null) PANEL = null; muat(); }).catch(gagal);
 }
+function nonaktifDariDraft(id) {
+  var r = DB.jp[cariRev(id)], jp = r.jpnum;
+  if (!confirm('Jadikan ' + jp + ' INACTIVE (JP tidak dipakai lagi)?\n\nPerubahan di DRAFT ini akan dibuang. Status JP menjadi INACTIVE, rev tidak berubah, dan ikut loader berikutnya.')) return;
+  panggil('hapus_draft', { id: id }).then(function () { return panggil('nonaktif', { jpnum: jp }); })
+    .then(function () { toast(jp + ' INACTIVE.'); muat(); }).catch(function (e) { gagal(e); muat(); });
+}
 function nonaktif(jp) { if (!confirm('Nonaktifkan ' + jp + '?\nStatus menjadi INACTIVE (rev tidak berubah) dan akan ikut loader.')) return; panggil('nonaktif', { jpnum: jp }).then(function () { toast(jp + ' INACTIVE.'); muat(); }).catch(gagal); }
 function aktifLagi(jp) { if (!confirm('Aktifkan lagi ' + jp + '?')) return; panggil('aktif_lagi', { jpnum: jp }).then(function () { toast(jp + ' ACTIVE kembali.'); muat(); }).catch(gagal); }
 
@@ -451,7 +472,13 @@ function mulaiTaut() {
   var g = G[PANEL.jpnum];
   PANEL.mode = 'taut'; PANEL.pilih = {};
   g.dasar.forEach(function (d) { if (d.sumber === 'FMEA' && d.cek !== 'HILANG') PANEL.pilih[d.fp] = { asset: d.assetnum, fp: d.fp, fm: d.failure_mode, fdt: d.fdt, type: d.fdt_type, freq: d.frequency, mh: d.man_hour, pic: d.pic, ji: d.job_instruction, rev: d.fmea_rev }; });
-  if (g.p) muatAset({ site: g.p.site, jenis: g.p.jenis, sistem: g.p.sistem }); else { PANEL.aset = []; tampil(); }
+  if (g.p) muatAset({ site: g.p.site, jenis: jenisUnit(g.p.site, g.p.jenis), sistem: g.p.sistem }); else { PANEL.aset = []; tampil(); }
+}
+/** JPNUM lama dengan kode jenis di luar daftar unit (mis. TP) → pakai jenis unit site tsb */
+function jenisUnit(site, jenis) {
+  if (REF.UNIT.some(function (u) { return u.site === site && u.jenis === jenis; })) return jenis;
+  var u = REF.UNIT.filter(function (x) { return x.site === site; });
+  return u.length === 1 ? u[0].jenis : jenis;
 }
 function muatAset(a) { panggil('fmea_aset', a).then(function (x) { PANEL.aset = x; tampil(); lihatGrup(PANEL.jpnum); }).catch(gagal); }
 function cariAsetPanel() { var q = $('pnCari').value.trim(); if (!q) return; panggil('fmea_cari', { q: q }).then(function (x) { PANEL.aset = x; tampil(); lihatGrup(PANEL.jpnum); }).catch(gagal); }
@@ -485,7 +512,7 @@ function tautHtml(g) {
   var n = Object.keys(PANEL.pilih).length, salah = cekSatuFdt(PANEL.pilih), hari = g.p ? (REF.INTERVAL[g.p.kode] || L.INTERVAL_LAMA[g.p.kode]) : null;
   return '<div class="card" style="margin:0"><div class="row mb"><h3 class="grow">Pilih FDT dasar ' + (g.p ? '(unit ' + g.p.site + '-' + g.p.jenis + ', sistem ' + g.p.sistem + ', bidang ' + g.p.bidang + ')' : '') + '</h3>' +
     '<input id="pnCari" style="width:260px" placeholder="cari aset lain (nomor / deskripsi)" onkeydown="if(event.key===\'Enter\')cariAsetPanel()"><button class="btn b4 sm" onclick="cariAsetPanel()">Cari</button></div>' +
-    '<div style="max-height:420px;overflow:auto">' + daftarFdtHtml(PANEL.aset, PANEL.pilih, g.p && g.p.bidang, g.p && g.p.jenis, 'klikTaut', hari) + '</div>' +
+    '<div id="daftarFdt" style="max-height:420px;overflow:auto">' + daftarFdtHtml(PANEL.aset, PANEL.pilih, g.p && g.p.bidang, g.p && g.p.jenis, 'klikTaut', hari) + '</div>' +
     (salah ? '<div class="err mt">' + esc(salah) + '</div>' : '') +
     '<div class="row mt"><b>' + n + ' FDT dipilih</b><span class="grow"></span><button class="btn b1" ' + (salah ? 'disabled' : '') + ' onclick="simpanTaut()">💾 Simpan tautan</button><button class="btn b4" onclick="PANEL.mode=\'lihat\';tampil()">Batal</button></div></div>';
 }
@@ -565,7 +592,7 @@ function wzHtml() {
   } else if (WZ.langkah === 2) {
     var salah = cekSatuFdt(WZ.pilih);
     h += '<div class="jpbesar mb">' + esc(n.jp) + '</div><p class="kecil mb">FDT dari FMEA aset unit ' + WZ.site + '-' + WZ.jenis + ' sistem ' + WZ.sistem + '. FDT bidang ' + WZ.bidang + ' di atas. Boleh pilih beberapa FDT dari beberapa aset; perhatikan tanda ⚠ bila frekuensi FDT berbeda dengan interval JP.</p>' +
-      '<div style="max-height:440px;overflow:auto">' + daftarFdtHtml(WZ.aset, WZ.pilih, WZ.bidang, WZ.jenis, 'klikWz', REF.INTERVAL[WZ.kode]) + '</div>' +
+      '<div id="daftarFdt" style="max-height:440px;overflow:auto">' + daftarFdtHtml(WZ.aset, WZ.pilih, WZ.bidang, WZ.jenis, 'klikWz', REF.INTERVAL[WZ.kode]) + '</div>' +
       (salah ? '<div class="err mt">' + esc(salah) + '</div>' : '') +
       '<div class="row mt"><button class="btn b4" onclick="wzLangkah(1)">‹ Kembali</button><span class="grow"></span><b>' + Object.keys(WZ.pilih).length + ' FDT dipilih</b><button class="btn b1" ' + (salah ? 'disabled' : '') + ' onclick="wzLangkah(3)">Lanjut: isi JP ›</button></div>';
   } else {
